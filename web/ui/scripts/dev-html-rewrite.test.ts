@@ -33,6 +33,30 @@ describe("rewriteDevHtml", () => {
     expect(out).toContain("/src/dev/hmr-preamble.js");
   });
 
+  it("rewrites installer/system shell for Vite HMR", () => {
+    const html = `<!doctype html><html lang="en"><head>
+<link rel="stylesheet" href="/static/system/system.css"></head>
+<body><div id="system-root" data-mode="installer"></div>
+<script type="module" src="/static/system/system.js"></script></body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).not.toContain("/static/system/system.css");
+    expect(out).not.toContain("/static/system/system.js");
+    expect(out).toContain('src="/src/system/main.tsx"');
+    expect(out).toContain("/@vite/client");
+    expect(out).toContain("/src/dev/hmr-preamble.js");
+  });
+
+  it("rewrites standalone system stylesheet without a React entry", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="/static/system/system.css"><title>Set password</title></head>
+<body><main><p>ok</p></main></body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).toContain('href="/src/system/style.css"');
+    expect(out).not.toContain("/static/system/system.css");
+    expect(out).toContain("/@vite/client");
+    expect(out).not.toContain("/src/system/main.tsx");
+  });
+
   it("leaves unrelated HTML unchanged", () => {
     const html = `<!doctype html><html><body><p>ok</p></body></html>`;
     expect(rewriteDevHtml(html)).toBe(html);

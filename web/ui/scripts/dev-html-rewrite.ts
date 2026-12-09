@@ -9,10 +9,11 @@ const HMR_SCRIPTS = [
   `<script type="module" src="/@vite/client"></script>`,
 ].join("");
 
-/** Rewrite Go-served HTML so Admin / Public load Vite source entries with HMR. */
+/** Rewrite Go-served HTML so Admin / Public / system UIs load Vite source entries with HMR. */
 export function rewriteDevHtml(html: string): string {
   let out = html;
   const before = out;
+  const hasSystemEntry = /\/static\/system\/system\.js/i.test(out);
 
   out = out.replace(/<link\s+rel="stylesheet"\s+href="\/static\/admin\/style\.css"\s*>/gi, "");
   out = out.replace(
@@ -27,6 +28,19 @@ export function rewriteDevHtml(html: string): string {
     /(<link\s+rel="stylesheet"\s+href=")\/static\/public\/public\.css("\s*>)/gi,
     "$1/src/public/style.css$2",
   );
+  out = out.replace(
+    /(<script\s+type="module"\s+src=")\/static\/system\/system\.js("><\/script>)/gi,
+    "$1/src/system/main.tsx$2",
+  );
+  if (hasSystemEntry) {
+    // system/main.tsx already imports style.css (and antd reset).
+    out = out.replace(/<link\s+rel="stylesheet"\s+href="\/static\/system\/system\.css"\s*>/gi, "");
+  } else {
+    out = out.replace(
+      /(<link\s+rel="stylesheet"\s+href=")\/static\/system\/system\.css("\s*>)/gi,
+      "$1/src/system/style.css$2",
+    );
+  }
 
   if (out === before) {
     return out;
@@ -56,7 +70,7 @@ export function rewriteLocationHeader(location: string | undefined): string | un
 
 /**
  * Map browser Vite Origin/Referer to the Go base_url origin so EnforceHost
- * accepts state-changing requests (e.g. POST /admin/login).
+ * accepts state-changing requests (e.g. POST /admin/login, POST /install/claim).
  */
 export function rewriteUpstreamBrowserOrigin(
   headerValue: string | undefined,
