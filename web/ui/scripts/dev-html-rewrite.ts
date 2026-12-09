@@ -42,6 +42,34 @@ export function rewriteDevHtml(html: string): string {
     );
   }
 
+  const isPublicRFQ = /class="[^"]*rfq-page/.test(out) || /name="submission_key"/.test(out);
+  const isPublicCatalog = /class="catalog-heading"/.test(out) && /class="catalog-workspace"/.test(out);
+  if (isPublicRFQ && !out.includes('id="rfq-form-root"')) {
+    out = out.replace(
+      /<article class="(rfq-page[^"]*)"/i,
+      '<article id="rfq-form-root" class="$1"',
+    );
+  }
+  if (isPublicCatalog && !out.includes('id="catalog-root"')) {
+    out = out.replace(
+      /<div class="catalog-heading">/,
+      '<div id="catalog-root"><div class="catalog-heading">',
+    );
+    out = out.replace(/<\/main>/i, "</div></main>");
+  }
+  if (
+    (isPublicRFQ || isPublicCatalog) &&
+    !out.includes("/src/public/main.tsx") &&
+    !out.includes("/static/public/public-islands.js")
+  ) {
+    const publicEntry = `<script type="module" src="/src/public/main.tsx"></script>`;
+    if (/<\/body>/i.test(out)) {
+      out = out.replace(/<\/body>/i, `${publicEntry}</body>`);
+    } else {
+      out += publicEntry;
+    }
+  }
+
   if (out === before) {
     return out;
   }

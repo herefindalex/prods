@@ -57,6 +57,31 @@ describe("rewriteDevHtml", () => {
     expect(out).not.toContain("/src/system/main.tsx");
   });
 
+  it("injects the public React entry on RFQ pages without an islands script", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="/static/public/public.css"></head>
+<body><main><article class="rfq-page"><h1>Request for quotation</h1>
+<form class="rfq-form" method="post"><input type="hidden" name="submission_key" value="k"></form>
+</article></main></body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).toContain('id="rfq-form-root"');
+    expect(out).toContain('src="/src/public/main.tsx"');
+    expect(out).toContain("/@vite/client");
+  });
+
+  it("injects the public React entry on catalog pages without an islands script", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="/static/public/public.css"></head>
+<body><main>
+<div class="catalog-heading"><h1>Catalog</h1></div>
+<div class="catalog-workspace"></div>
+</main></body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).toContain('id="catalog-root"');
+    expect(out).toContain('src="/src/public/main.tsx"');
+    expect(out).toContain("/@vite/client");
+  });
+
   it("leaves unrelated HTML unchanged", () => {
     const html = `<!doctype html><html><body><p>ok</p></body></html>`;
     expect(rewriteDevHtml(html)).toBe(html);
