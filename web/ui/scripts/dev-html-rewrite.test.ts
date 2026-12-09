@@ -57,6 +57,20 @@ describe("rewriteDevHtml", () => {
     expect(out).not.toContain("/src/system/main.tsx");
   });
 
+  it("wraps public header and footer roots and injects the React entry", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="/static/public/public.css"></head>
+<body><header class="site-header site-header-standard"><div class="site-header-row main-row">Brand</div></header>
+<main><p>ok</p></main>
+<footer class="site-footer site-footer-standard"><div class="footer-company"><p>Co</p></div></footer>
+</body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).toContain('id="public-header-root"');
+    expect(out).toContain('id="public-footer-root"');
+    expect(out).toContain('src="/src/public/main.tsx"');
+    expect(out).toContain("/@vite/client");
+  });
+
   it("injects the public React entry on RFQ pages without an islands script", () => {
     const html = `<!doctype html><html><head>
 <link rel="stylesheet" href="/static/public/public.css"></head>
@@ -78,6 +92,32 @@ describe("rewriteDevHtml", () => {
 </main></body></html>`;
     const out = rewriteDevHtml(html);
     expect(out).toContain('id="catalog-root"');
+    expect(out).toContain('src="/src/public/main.tsx"');
+    expect(out).toContain("/@vite/client");
+  });
+
+  it("injects the public React entry on search pages without an islands script", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="/static/public/public.css"></head>
+<body><main><h1>Search</h1>
+<form action="/search" method="get" role="search"><input name="q"></form>
+<ul class="products"><li><article><h2><a href="/p">PN</a></h2></article></li></ul>
+</main></body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).toContain('id="search-root"');
+    expect(out).toContain('src="/src/public/main.tsx"');
+    expect(out).toContain("/@vite/client");
+  });
+
+  it("injects the public React entry on RFQ receipt pages without an islands script", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="/static/public/public.css"></head>
+<body><main><h1>RFQ received</h1>
+<p>We received your request for quotation.</p>
+<p>Reference: <strong>rfq-1</strong></p>
+</main></body></html>`;
+    const out = rewriteDevHtml(html);
+    expect(out).toContain('id="receipt-root"');
     expect(out).toContain('src="/src/public/main.tsx"');
     expect(out).toContain("/@vite/client");
   });

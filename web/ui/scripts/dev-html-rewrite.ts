@@ -42,8 +42,34 @@ export function rewriteDevHtml(html: string): string {
     );
   }
 
+  const isPublicSite = /class="[^"]*site-header/.test(out);
   const isPublicRFQ = /class="[^"]*rfq-page/.test(out) || /name="submission_key"/.test(out);
   const isPublicCatalog = /class="catalog-heading"/.test(out) && /class="catalog-workspace"/.test(out);
+  const isPublicSearch =
+    !isPublicCatalog &&
+    (/class="search-page"/.test(out) ||
+      /<ul class="products">/.test(out) ||
+      /<form action="[^"]*" method="get" role="search">/.test(out));
+  const isPublicReceipt =
+    !isPublicRFQ &&
+    !isPublicCatalog &&
+    !isPublicSearch &&
+    (/class="receipt-page"/.test(out) ||
+      /<main>\s*<h1>[^<]+<\/h1>\s*<p>[^<]+<\/p>\s*<p>[^<]*<strong>[^<]+<\/strong><\/p>/.test(out));
+  if (isPublicSite && !out.includes('id="public-header-root"')) {
+    out = out.replace(
+      /<header class="(site-header[^"]*)"/,
+      '<div id="public-header-root"><header class="$1"',
+    );
+    out = out.replace("</header>", "</header></div>");
+  }
+  if (isPublicSite && !out.includes('id="public-footer-root"')) {
+    out = out.replace(
+      /<footer class="(site-footer[^"]*)"/,
+      '<div id="public-footer-root"><footer class="$1"',
+    );
+    out = out.replace("</footer>", "</footer></div>");
+  }
   if (isPublicRFQ && !out.includes('id="rfq-form-root"')) {
     out = out.replace(
       /<article class="(rfq-page[^"]*)"/i,
@@ -57,8 +83,16 @@ export function rewriteDevHtml(html: string): string {
     );
     out = out.replace(/<\/main>/i, "</div></main>");
   }
+  if (isPublicSearch && !out.includes('id="search-root"')) {
+    out = out.replace(/(<main[^>]*>)(\s*<h1>)/i, '$1<div id="search-root" class="search-page">$2');
+    out = out.replace(/<\/main>/i, "</div></main>");
+  }
+  if (isPublicReceipt && !out.includes('id="receipt-root"')) {
+    out = out.replace(/(<main[^>]*>)(\s*<h1>)/i, '$1<div id="receipt-root" class="receipt-page">$2');
+    out = out.replace(/<\/main>/i, "</div></main>");
+  }
   if (
-    (isPublicRFQ || isPublicCatalog) &&
+    (isPublicSite || isPublicRFQ || isPublicCatalog || isPublicSearch || isPublicReceipt) &&
     !out.includes("/src/public/main.tsx") &&
     !out.includes("/static/public/public-islands.js")
   ) {
