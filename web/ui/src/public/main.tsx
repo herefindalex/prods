@@ -1,151 +1,115 @@
-import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { AddToRFQ } from "./AddToRFQ";
+import { CatalogPage, readCatalogPageProps, type CatalogPageProps } from "./CatalogPage";
+import { ListingRFQ } from "./ListingRFQ";
+import { ReceiptPage, readReceiptPageProps, type ReceiptPageProps } from "./ReceiptPage";
+import { RFQForm, readRFQFormProps, type RFQFormProps } from "./RFQForm";
+import { SearchPage, readSearchPageProps, type SearchPageProps } from "./SearchPage";
+import { SiteFooter, readSiteFooterProps, type SiteFooterProps } from "./SiteFooter";
+import { SiteHeader, readSiteHeaderProps, type SiteHeaderProps } from "./SiteHeader";
 
-type StoredItem = {
-  kind: "catalog";
-  product_id: string;
-  part_number: string;
-};
-
-const storageKey = "prods-rfq";
-
-function readStored(): StoredItem[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(storageKey) ?? "[]") as unknown;
-    if (!Array.isArray(value)) return [];
-    const seen = new Set<string>();
-    return value.filter((item): item is StoredItem => {
-      if (!item || typeof item !== "object") return false;
-      const candidate = item as Partial<StoredItem>;
-      if (
-        candidate.kind !== "catalog" ||
-        typeof candidate.product_id !== "string" ||
-        typeof candidate.part_number !== "string" ||
-        seen.has(candidate.product_id)
-      ) return false;
-      seen.add(candidate.product_id);
-      return true;
+const headerRoot =
+  document.getElementById("public-header-root") ??
+  document.querySelector<HTMLElement>("header.site-header");
+if (headerRoot) {
+  const props: SiteHeaderProps = readSiteHeaderProps(headerRoot);
+  const reactRoot = createRoot(headerRoot);
+  const wrap = headerRoot.tagName !== "HEADER";
+  const render = (Header: typeof SiteHeader) => reactRoot.render(<Header {...props} wrap={wrap} />);
+  render(SiteHeader);
+  if (import.meta.hot) {
+    import.meta.hot.accept("./SiteHeader", (mod) => {
+      if (mod?.SiteHeader) render(mod.SiteHeader);
     });
-  } catch {
-    return [];
   }
 }
 
-function store(items: StoredItem[]): void {
-  localStorage.setItem(storageKey, JSON.stringify(items));
+const footerRoot =
+  document.getElementById("public-footer-root") ??
+  document.querySelector<HTMLElement>("footer.site-footer");
+if (footerRoot) {
+  const props: SiteFooterProps = readSiteFooterProps(footerRoot);
+  const reactRoot = createRoot(footerRoot);
+  const wrap = footerRoot.tagName !== "FOOTER";
+  const render = (Footer: typeof SiteFooter) => reactRoot.render(<Footer {...props} wrap={wrap} />);
+  render(SiteFooter);
+  if (import.meta.hot) {
+    import.meta.hot.accept("./SiteFooter", (mod) => {
+      if (mod?.SiteFooter) render(mod.SiteFooter);
+    });
+  }
 }
 
-function AddToRFQ({ productID, partNumber }: { productID: string; partNumber: string }) {
-  const add = () => {
-    const stored = readStored();
-    if (!stored.some((item) => item.product_id === productID)) {
-      stored.push({ kind: "catalog", product_id: productID, part_number: partNumber });
-    }
-    store(stored);
-    window.location.assign(`/rfq?product_id=${encodeURIComponent(productID)}`);
-  };
-  return <button onClick={add}>Add to RFQ list</button>;
-}
-
-const island = document.getElementById("rfq-island");
-if (island?.dataset.productId && island.dataset.partNumber) {
-  createRoot(island).render(
-    <AddToRFQ productID={island.dataset.productId} partNumber={island.dataset.partNumber} />,
+const productIsland = document.getElementById("rfq-island");
+if (productIsland?.dataset.productId && productIsland.dataset.partNumber) {
+  createRoot(productIsland).render(
+    <AddToRFQ productID={productIsland.dataset.productId} partNumber={productIsland.dataset.partNumber} />,
   );
 }
 
-type SelectionSlot = { element: HTMLElement; item: StoredItem };
-type MoreSlot = { element: HTMLElement; productID: string; row: HTMLTableRowElement };
-
-function ListingRFQ({ root }: { root: HTMLElement }) {
-  const selectionSlots = useMemo<SelectionSlot[]>(() =>
-    [...document.querySelectorAll<HTMLElement>("[data-rfq-select]")].flatMap((element) => {
-      const productID = element.dataset.rfqSelect;
-      const partNumber = element.dataset.partNumber;
-      return productID && partNumber
-        ? [{ element, item: { kind: "catalog" as const, product_id: productID, part_number: partNumber } }]
-        : [];
-    }), []);
-  const moreSlots = useMemo<MoreSlot[]>(() =>
-    [...document.querySelectorAll<HTMLElement>("[data-row-more]")].flatMap((element) => {
-      const productID = element.dataset.rowMore;
-      const row = productID
-        ? document.querySelector<HTMLTableRowElement>(`tr[data-product-row="${CSS.escape(productID)}"]`)
-        : null;
-      if (!productID || !row) return [];
-      row.id = `product-row-${productID}`;
-      return [{ element, productID, row }];
-    }), []);
-  const [selected, setSelected] = useState<StoredItem[]>(readStored);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-
-  useEffect(() => {
-    if (!window.matchMedia("(max-width: 1024px)").matches) return;
-    document.querySelectorAll<HTMLDetailsElement>(".catalog-disclosure[open]")
-      .forEach((details) => details.removeAttribute("open"));
-  }, []);
-
-  const selectLabel = root.dataset.selectLabel ?? "Select for RFQ";
-  const selectedLabel = root.dataset.selectedLabel ?? "Selected products";
-  const clearLabel = root.dataset.clearLabel ?? "Clear selection";
-  const requestLabel = root.dataset.requestLabel ?? "Request quote";
-  const moreLabel = root.dataset.moreLabel ?? "More details";
-  const lessLabel = root.dataset.lessLabel ?? "Less details";
-
-  const update = (item: StoredItem, checked: boolean) => {
-    const next = checked
-      ? [...selected.filter((candidate) => candidate.product_id !== item.product_id), item]
-      : selected.filter((candidate) => candidate.product_id !== item.product_id);
-    setSelected(next);
-    store(next);
-  };
-  const clear = () => {
-    setSelected([]);
-    store([]);
-  };
-  const requestURL = useMemo(() => {
-    const query = new URLSearchParams({ lang: document.documentElement.lang });
-    selected.forEach((item) => query.append("product_id", item.product_id));
-    return `/rfq?${query.toString()}`;
-  }, [selected]);
-
-  return <>
-    {selectionSlots.map(({ element, item }) => createPortal(
-      <label className="rfq-select-control">
-        <input
-          type="checkbox"
-          checked={selected.some((candidate) => candidate.product_id === item.product_id)}
-          onChange={(event) => update(item, event.currentTarget.checked)}
-        />
-        <span>{selectLabel}</span>
-      </label>,
-      element,
-      item.product_id,
-    ))}
-    {moreSlots.map(({ element, productID, row }) => createPortal(
-      <button
-        className="row-more-control"
-        type="button"
-        aria-expanded={expanded.has(productID)}
-        aria-controls={row.id}
-        onClick={() => {
-          const next = new Set(expanded);
-          if (next.has(productID)) next.delete(productID); else next.add(productID);
-          row.classList.toggle("is-expanded", next.has(productID));
-          setExpanded(next);
-        }}
-      >{expanded.has(productID) ? lessLabel : moreLabel}</button>,
-      element,
-      productID,
-    ))}
-    {selected.length > 0 ? <aside className="rfq-selection-tray" aria-live="polite">
-      <span><strong>{selected.length}</strong> {selectedLabel}</span>
-      <a className="button" href={requestURL}>{requestLabel}</a>
-      <button type="button" onClick={clear}>{clearLabel}</button>
-    </aside> : null}
-  </>;
+const catalogRoot =
+  document.getElementById("catalog-root") ??
+  (document.querySelector(".catalog-heading")?.closest("main") as HTMLElement | null);
+if (catalogRoot?.querySelector(".catalog-heading")) {
+  const props: CatalogPageProps = readCatalogPageProps(catalogRoot);
+  const reactRoot = createRoot(catalogRoot);
+  const render = (Page: typeof CatalogPage) => reactRoot.render(<Page {...props} />);
+  render(CatalogPage);
+  if (import.meta.hot) {
+    import.meta.hot.accept("./CatalogPage", (mod) => {
+      if (mod?.CatalogPage) render(mod.CatalogPage);
+    });
+  }
+} else {
+  const listingIsland = document.getElementById("listing-rfq-island");
+  if (listingIsland) createRoot(listingIsland).render(<ListingRFQ root={listingIsland} />);
 }
 
-const listingIsland = document.getElementById("listing-rfq-island");
-if (listingIsland) createRoot(listingIsland).render(<ListingRFQ root={listingIsland} />);
+const searchRoot =
+  document.getElementById("search-root") ??
+  document.querySelector<HTMLElement>(".search-page") ??
+  (document.querySelector("ul.products") && !document.querySelector(".catalog-heading")
+    ? (document.querySelector("ul.products")?.closest("main") as HTMLElement | null)
+    : null);
+if (searchRoot && !searchRoot.querySelector(".catalog-heading")) {
+  const props: SearchPageProps = readSearchPageProps(searchRoot);
+  const reactRoot = createRoot(searchRoot);
+  const render = (Page: typeof SearchPage) => reactRoot.render(<Page {...props} />);
+  render(SearchPage);
+  if (import.meta.hot) {
+    import.meta.hot.accept("./SearchPage", (mod) => {
+      if (mod?.SearchPage) render(mod.SearchPage);
+    });
+  }
+}
+
+const receiptRoot =
+  document.getElementById("receipt-root") ??
+  document.querySelector<HTMLElement>(".receipt-page");
+if (receiptRoot) {
+  const props: ReceiptPageProps = readReceiptPageProps(receiptRoot);
+  const reactRoot = createRoot(receiptRoot);
+  const render = (Page: typeof ReceiptPage) => reactRoot.render(<Page {...props} />);
+  render(ReceiptPage);
+  if (import.meta.hot) {
+    import.meta.hot.accept("./ReceiptPage", (mod) => {
+      if (mod?.ReceiptPage) render(mod.ReceiptPage);
+    });
+  }
+}
+
+const formRoot =
+  document.getElementById("rfq-form-root") ??
+  document.querySelector<HTMLElement>("article.rfq-page");
+if (formRoot) {
+  const props: RFQFormProps = readRFQFormProps(formRoot);
+  const reactRoot = createRoot(formRoot);
+  const wrap = formRoot.tagName !== "ARTICLE";
+  const render = (Form: typeof RFQForm) => reactRoot.render(<Form {...props} wrap={wrap} />);
+  render(RFQForm);
+  if (import.meta.hot) {
+    import.meta.hot.accept("./RFQForm", (mod) => {
+      if (mod?.RFQForm) render(mod.RFQForm);
+    });
+  }
+}

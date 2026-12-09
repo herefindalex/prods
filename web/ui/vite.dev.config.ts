@@ -141,7 +141,9 @@ function prodsDevBanner(): Plugin {
     name: "prods-dev-banner",
     configureServer(server) {
       server.httpServer?.once("listening", () => {
-        console.log(`[prods-dev] browse ${DEV_ORIGIN}/ and ${DEV_ORIGIN}/admin (Go target ${goTarget})`);
+        console.log(
+          `[prods-dev] browse ${DEV_ORIGIN}/, ${DEV_ORIGIN}/admin, and ${DEV_ORIGIN}/install (Go target ${goTarget})`,
+        );
       });
     },
   };
